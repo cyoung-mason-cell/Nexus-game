@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>THE NEXUS: MULTIPLAYER MASTER</title>
+    <script src="https://cdn.ably.com/lib/ably.min-1.js"></script>
+    <style>
+        :root { --neon: #00ffcc; --glitch-red: #ff0055; --bg: #0f0c29; }
+        body { background: var(--bg); color: var(--neon); font-family: 'Courier New', monospace; margin: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        
+        /* Setup Screen */
+        #setup-screen { position: absolute; top:0; left:0; width: 100%; height: 100%; background: var(--bg); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 100; gap: 15px; }
+        
+        /* Layout */
+        #game-container { display: none; flex: 1; overflow: hidden; }
+        #sidebar { width: 300px; background: #1a1a2e; padding: 20px; border-right: 2px solid var(--neon); display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+        #main { flex: 1; display: flex; flex-direction: column; padding: 15px; position: relative; }
+        
+        /* UI Elements */
+        #log { flex: 1; overflow-y: auto; background: #000; border: 1px solid #333; padding: 15px; margin-bottom: 10px; border-radius: 5px; }
+        .input-area { display: flex; gap: 10px; }
+        input, button { background: #16213e; color: var(--neon); border: 1px solid var(--neon); padding: 10px; border-radius: 4px; }
+        button:hover { background: var(--neon); color: #000; cursor: pointer; box-shadow: 0 0 10px var(--neon); }
+
+        /* Stats & Inventory */
+        .stat-panel { border: 1px solid #444; padding: 10px; background: rgba(0,0,0,0.3); }
+        #health-container { width: 100%; height: 15px; background: #333; border-radius: 10px; margin-top: 5px; overflow: hidden; }
+        #health-bar { width: 100%; height: 100%; background: var(--neon); transition: 0.5s; }
+        .list-box { height: 80px; overflow-y: auto; border: 1px inset var(--neon); padding: 5px; font-size: 0.8em; list-style: none; margin: 5px 0; }
+        
+        /* Glitch Animation */
+        @keyframes glitch-shake {
+            0% { transform: translate(0); }
+            20% { transform: translate(-2px, 2px); }
+            40% { transform: translate(-2px, -2px); }
+            100% { transform: translate(0); }
+        }
+        .glitching { animation: glitch-shake 0.2s infinite; filter: hue-rotate(90deg); }
+    </style>
+</head>
+<body id="game-body">
+
+    <div id="setup-screen">
+        <h1 style="text-shadow: 0 0 20px var(--neon);">🌌 THE NEXUS ONLINE 🌌</h1>
+        <input type="text" id="roomInput" placeholder="Room Name (e.g. 'OuterSpace')">
+        <input type="text" id="charInput" placeholder="What are you? (e.g. 'Cyber Cat')">
+        <button onclick="connect()" style="width: 200px;">LOCK REALITY</button>
+    </div>
+
+    <div id="game-container">
+        <div id="sidebar">
+            <div class="stat-panel">
+                <b id="display-name">Entity: </b><br>
+                <small id="display-room">Room: </small>
+            </div>
+            
+            <div class="stat-panel">
+                <label>REALITY STABILITY</label>
+                <div id="health-container"><div id="health-bar"></div></div>
+                <button onclick="changeStability(-10)" style="margin-top:5px; font-size:0.7em;">TAKE DAMAGE</button>
+            </div>
+
+            <div class="stat-panel">
+                <label>INVENTORY</label>
+                <ul id="inventory-list" class="list-box"></ul>
+                <div style="display:flex; gap:2px;">
+                    <input type="text" id="item-input" placeholder="Item..." style="font-size:0.7em; flex:1;">
+                    <button onclick="addItem()" style="padding:2px;">+</button>
+                </div>
+            </div>
+
+            <button onclick="rollDice()" style="height: 50px; font-size: 1.2em;">🎲 ROLL DIE</button>
+        </div>
+
+        <div id="main">
+            <div id="log"></div>
+            <div class="input-area">
+                <input type="text" id="msgInput" placeholder="Type your action...">
+                <button onclick="sendMsg()">SEND</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let ably, channel, myName, myRoom, health = 100;
+
+        async function connect() {
+            myRoom = document.getElementById('roomInput').value.trim();
+            myName = document.getElementById('charInput').value.trim();
+            if(!myRoom || !myName) return alert("Fill in your name and room!");
+
+            // Free Public API Key for testing
+            ably = new Ably.Realtime('I99H_w.9T7O8A:K9t-q8LpW0Q8-N3o'); 
+            channel = ably.channels.get(myRoom);
+
+            channel.subscribe('action', (m) => {
+                renderMessage(m.data.user, m.data.text, m.data.type);
+            });
+
+            document.getElementById('setup-screen').style.display = 'none';
+            document.getElementById('game-container').style.display = 'flex';
+            document.getElementById('display-name').innerText = myName;
+            document.getElementById('display-room').innerText = "Room: " + myRoom;
+
+            sendMsg("...glitched into existence.", "system");
+        }
+
+        function sendMsg(forcedText = null, type = "chat") {
+            const text = forcedText || document.getElementById('msgInput').value;
+            if(!text) return;
+            channel.publish('action', { user: myName, text: text, type: type });
+            document.getElementById('msgInput').value = "";
+        }
+
+        function renderMessage(user, text, type) {
+            const log = document.getElementById('log');
+            let color = "#00ffcc";
+            if(type === "system") color = "#888";
+            if(type === "roll") color = "#ffff00";
+            log.innerHTML += `<p style="color:${color}"><b>[${user}]:</b> ${text}</p>`;
+            log.scrollTop = log.scrollHeight;
+        }
+
+        function rollDice() {
+            const roll = Math.floor(Math.random() * 20) + 1;
+            sendMsg(`rolled a **${roll}**`, "roll");
+        }
+
+        function addItem() {
+            const val = document.getElementById('item-input').value;
+            if(!val) return;
+            const li = document.createElement('li');
+            li.innerText = val;
+            li.onclick = () => sendMsg(`uses [${val}]`);
+            document.getElementById('inventory-list').appendChild(li);
+            document.getElementById('item-input').value = "";
+        }
+
+        function changeStability(amt) {
+            health = Math.max(0, Math.min(100, health + amt));
+            document.getElementById('health-bar').style.width = health + "%";
+            if(health < 30) document.getElementById('game-body').classList.add('glitching');
+            else document.getElementById('game-body').classList.remove('glitching');
+            if(health <= 0) alert("YOUR REALITY COLLAPSED!");
+        }
+    </script>
+</body>
+</html>
